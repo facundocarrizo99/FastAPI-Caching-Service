@@ -2,14 +2,31 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 dist/
+build/
 .eggs/
 *.egg
+
 .env
 .venv/
 venv/
+env/
+
 *.db
 *.sqlite3
+
 .pytest_cache/
 .coverage
 htmlcov/
 .mypy_cache/
+.ruff_cache/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
