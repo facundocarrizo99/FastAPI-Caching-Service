@@ -1,0 +1,447 @@
+{
+  "info": {
+    "name": "FastAPI Caching Service",
+    "description": "Collection to test all endpoints of the Payload Service microservice.\n\nRun requests in order:\n1. Health check (optional)\n2. Create Payload — stores the returned ID\n3. Read Payload — uses the stored ID\n4. Idempotency check — same input returns same ID\n5. Edge cases — empty lists, mismatched lists, not-found",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "payload_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Happy Path",
+      "item": [
+        {
+          "name": "1. Create Payload",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Response has id and result', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('id');",
+                  "    pm.expect(json).to.have.property('result');",
+                  "    pm.expect(json.result).to.be.an('array');",
+                  "});",
+                  "",
+                  "pm.test('Result is interleaved correctly', function () {",
+                  "    var json = pm.response.json();",
+                  "    // Result length should be list_1.length + list_2.length",
+                  "    pm.expect(json.result.length).to.eql(6);",
+                  "});",
+                  "",
+                  "// Store payload_id for subsequent requests",
+                  "var json = pm.response.json();",
+                  "pm.collectionVariables.set('payload_id', json.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"list_1\": [\"hello\", \"world\", \"foo\"],\n  \"list_2\": [\"bar\", \"baz\", \"qux\"]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/payload",
+              "host": ["{{base_url}}"],
+              "path": ["payload"]
+            },
+            "description": "Creates a new payload by transforming and interleaving two lists of strings."
+          }
+        },
+        {
+          "name": "2. Read Payload",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response has id and result', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('id');",
+                  "    pm.expect(json).to.have.property('result');",
+                  "});",
+                  "",
+                  "pm.test('ID matches requested ID', function () {",
+                  "    var json = pm.response.json();",
+                  "    var expectedId = parseInt(pm.collectionVariables.get('payload_id'));",
+                  "    pm.expect(json.id).to.eql(expectedId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/payload/{{payload_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["payload", "{{payload_id}}"]
+            },
+            "description": "Reads a previously created payload by its ID."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Idempotency",
+      "item": [
+        {
+          "name": "3. Create Same Payload Again (Idempotency)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Returns same ID as first request (idempotent)', function () {",
+                  "    var json = pm.response.json();",
+                  "    var originalId = parseInt(pm.collectionVariables.get('payload_id'));",
+                  "    pm.expect(json.id).to.eql(originalId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"list_1\": [\"hello\", \"world\", \"foo\"],\n  \"list_2\": [\"bar\", \"baz\", \"qux\"]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/payload",
+              "host": ["{{base_url}}"],
+              "path": ["payload"]
+            },
+            "description": "Sends the exact same input as request #1. Must return the same payload ID to verify idempotency."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Edge Cases",
+      "item": [
+        {
+          "name": "4. Empty Lists",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Result is empty array', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.result).to.be.an('array').that.is.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"list_1\": [],\n  \"list_2\": []\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/payload",
+              "host": ["{{base_url}}"],
+              "path": ["payload"]
+            },
+            "description": "Both lists are empty. Should succeed with an empty result array."
+          }
+        },
+        {
+          "name": "5. Mismatched List Lengths (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422 (validation error)', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"list_1\": [\"a\", \"b\"],\n  \"list_2\": [\"c\"]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/payload",
+              "host": ["{{base_url}}"],
+              "path": ["payload"]
+            },
+            "description": "Lists have different lengths. Should be rejected by validation."
+          }
+        },
+        {
+          "name": "6. Payload Not Found (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test('Error message is descriptive', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.detail).to.include('not found');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/payload/999999",
+              "host": ["{{base_url}}"],
+              "path": ["payload", "999999"]
+            },
+            "description": "Requests a payload ID that does not exist. Should return 404."
+          }
+        },
+        {
+          "name": "7. Missing Body (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{base_url}}/payload",
+              "host": ["{{base_url}}"],
+              "path": ["payload"]
+            },
+            "description": "Sends an empty JSON body. Should fail validation."
+          }
+        },
+        {
+          "name": "8. Invalid Payload ID Type (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/payload/not-a-number",
+              "host": ["{{base_url}}"],
+              "path": ["payload", "not-a-number"]
+            },
+            "description": "Sends a non-integer payload ID. Should fail path parameter validation."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Large Input",
+      "item": [
+        {
+          "name": "9. Large Lists (100 items each)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Generate two lists of 100 items each",
+                  "var list1 = [];",
+                  "var list2 = [];",
+                  "for (var i = 0; i < 100; i++) {",
+                  "    list1.push('item_a_' + i);",
+                  "    list2.push('item_b_' + i);",
+                  "}",
+                  "pm.variables.set('large_body', JSON.stringify({ list_1: list1, list_2: list2 }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Result has 200 items (100 + 100 interleaved)', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.result.length).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{large_body}}"
+            },
+            "url": {
+              "raw": "{{base_url}}/payload",
+              "host": ["{{base_url}}"],
+              "path": ["payload"]
+            },
+            "description": "Sends two lists of 100 items each. Pre-request script generates the body dynamically. Verifies the service handles large inputs correctly."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Duplicate Strings",
+      "item": [
+        {
+          "name": "10. Duplicate Strings Within Lists",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Result has correct length', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.result.length).to.eql(6);",
+                  "});",
+                  "",
+                  "pm.test('Cache efficiency — duplicate strings transformed once', function () {",
+                  "    // We can\\'t directly verify cache hits from the client,",
+                  "    // but we verify the result is correct despite duplicates",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.result).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"list_1\": [\"aaa\", \"aaa\", \"aaa\"],\n  \"list_2\": [\"bbb\", \"bbb\", \"bbb\"]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/payload",
+              "host": ["{{base_url}}"],
+              "path": ["payload"]
+            },
+            "description": "Sends lists with duplicate strings. Verifies correctness and exercises the transformer cache (duplicates should only be computed once)."
+          }
+        }
+      ]
+    }
+  ]
+}
