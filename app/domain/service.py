@@ -30,28 +30,46 @@ def compute_input_hash(list_1: list[str], list_2: list[str]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-async def _get_or_transform(session: AsyncSession, value: str) -> TransformCache:
-    """Look up a cached transform result, or compute and cache it.
+async def _resolve_cache(
+    session: AsyncSession, unique_values: set[str]
+) -> dict[str, TransformCache]:
+    """Batch-resolve cache entries: fetch existing, transform missing, persist new.
 
-    Cache key strategy: the raw input string itself. This is correct because
-    the transformer is deterministic — same input always yields same output.
+    Separates I/O concerns to avoid concurrent session flushes:
+    1. Single query to find all already-cached values
+    2. Concurrent async transforms for cache misses (no DB access)
+    3. Single bulk insert + flush for new entries
+
+    This is both safer (no concurrent session mutations) and more efficient
+    (fewer round-trips) than per-value get-or-create.
     """
-    cached = await session.execute(
-        select(TransformCache).where(TransformCache.input_value == value)
+    # Step 1: batch-fetch all existing cache entries
+    result = await session.execute(
+        select(TransformCache).where(TransformCache.input_value.in_(unique_values))
     )
-    entry = cached.scalar_one_or_none()
-    if entry is not None:
-        logger.debug("Cache HIT for '%s'", value)
-        return entry
+    cached = {entry.input_value: entry for entry in result.scalars().all()}
 
-    logger.debug("Cache MISS for '%s' — calling transformer", value)
-    result = await transform(value)
-    entry = TransformCache(input_value=value, output_value=result)
-    session.add(entry)
-    # Flush to get the ID assigned, but don't commit yet —
-    # the caller controls the transaction boundary
-    await session.flush()
-    return entry
+    hits = set(cached.keys())
+    misses = unique_values - hits
+    logger.debug("Cache: %d hits, %d misses", len(hits), len(misses))
+
+    if misses:
+        # Step 2: transform all misses concurrently — pure async, no DB
+        miss_list = sorted(misses)  # Sort for deterministic ordering
+        transformed = await asyncio.gather(*[transform(v) for v in miss_list])
+
+        # Step 3: bulk insert new cache entries
+        new_entries = [
+            TransformCache(input_value=inp, output_value=out)
+            for inp, out in zip(miss_list, transformed)
+        ]
+        session.add_all(new_entries)
+        await session.flush()
+
+        for entry in new_entries:
+            cached[entry.input_value] = entry
+
+    return cached
 
 
 async def create_payload(
@@ -79,20 +97,14 @@ async def create_payload(
     # Deduplicate inputs before transforming — if the same string appears
     # in both lists, we only call the transformer once
     unique_values = set(list_1) | set(list_2)
-    logger.info("Transforming %d unique values (%d total inputs)", len(unique_values), len(list_1) + len(list_2))
+    logger.info(
+        "Transforming %d unique values (%d total inputs)",
+        len(unique_values),
+        len(list_1) + len(list_2),
+    )
 
-    # Batch transform: run all unique values concurrently for maximum throughput
-    cache_tasks = [_get_or_transform(session, v) for v in unique_values]
-    await asyncio.gather(*cache_tasks)
-
-    # Now all values are cached — build the interleaved result
-    # Re-fetch from cache to get the entries in the order we need
-    cache_map: dict[str, TransformCache] = {}
-    for v in unique_values:
-        result = await session.execute(
-            select(TransformCache).where(TransformCache.input_value == v)
-        )
-        cache_map[v] = result.scalar_one()
+    # Resolve all cache entries (fetching existing + transforming new)
+    cache_map = await _resolve_cache(session, unique_values)
 
     # Interleave: A1, B1, A2, B2, ...
     interleaved_entries: list[TransformCache] = []
