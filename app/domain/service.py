@@ -61,7 +61,7 @@ async def _resolve_cache(
         # Step 3: bulk insert new cache entries
         new_entries = [
             TransformCache(input_value=inp, output_value=out)
-            for inp, out in zip(miss_list, transformed)
+            for inp, out in zip(miss_list, transformed, strict=True)
         ]
         session.add_all(new_entries)
         await session.flush()
@@ -86,9 +86,7 @@ async def create_payload(
     input_hash = compute_input_hash(list_1, list_2)
 
     # Check for existing payload (idempotency)
-    existing = await session.execute(
-        select(Payload).where(Payload.input_hash == input_hash)
-    )
+    existing = await session.execute(select(Payload).where(Payload.input_hash == input_hash))
     payload = existing.scalar_one_or_none()
     if payload is not None:
         logger.info("Idempotent hit — returning existing payload %d", payload.id)
@@ -108,7 +106,7 @@ async def create_payload(
 
     # Interleave: A1, B1, A2, B2, ...
     interleaved_entries: list[TransformCache] = []
-    for a, b in zip(list_1, list_2):
+    for a, b in zip(list_1, list_2, strict=True):
         interleaved_entries.append(cache_map[a])
         interleaved_entries.append(cache_map[b])
 
@@ -124,11 +122,13 @@ async def create_payload(
 
     # Persist ordered references for relational integrity
     for position, entry in enumerate(interleaved_entries):
-        session.add(PayloadItem(
-            payload_id=payload.id,
-            cache_id=entry.id,
-            position=position,
-        ))
+        session.add(
+            PayloadItem(
+                payload_id=payload.id,
+                cache_id=entry.id,
+                position=position,
+            )
+        )
 
     await session.commit()
     logger.info("Created payload %d with %d items", payload.id, len(interleaved_values))
