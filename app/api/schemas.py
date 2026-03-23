@@ -20,11 +20,16 @@ class PayloadRequest(BaseModel):
         return self
 
 
-class PayloadCreateResponse(BaseModel):
+class PayloadResponse(BaseModel):
+    """Shared response schema for both create and read endpoints.
+
+    Identical structure — separated aliases exist only for OpenAPI clarity.
+    """
+
     id: int
     result: list[str]
 
 
-class PayloadReadResponse(BaseModel):
-    id: int
-    result: list[str]
+# Aliases for OpenAPI documentation — distinct operation names, same shape
+PayloadCreateResponse = PayloadResponse
+PayloadReadResponse = PayloadResponse
