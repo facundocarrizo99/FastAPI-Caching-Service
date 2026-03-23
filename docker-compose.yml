@@ -1,0 +1,13 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persist SQLite database across container restarts
+      - db-data:/app/data
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:///data/payload.db
+
+volumes:
+  db-data:
