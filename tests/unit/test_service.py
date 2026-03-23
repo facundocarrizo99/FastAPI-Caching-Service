@@ -36,6 +36,7 @@ class TestCaching:
     async def test_duplicate_values_transformed_once(self, db_session):
         """Same string in both lists should result in a single cache entry."""
         from sqlalchemy import func, select
+
         from app.infrastructure.models import TransformCache
 
         await create_payload(db_session, ["hello", "hello"], ["hello", "hello"])
@@ -47,6 +48,7 @@ class TestCaching:
     async def test_cache_reused_across_payloads(self, db_session):
         """A second payload sharing inputs should not create new cache entries."""
         from sqlalchemy import func, select
+
         from app.infrastructure.models import TransformCache
 
         await create_payload(db_session, ["a"], ["b"])

@@ -9,10 +9,13 @@ import pytest
 class TestCreatePayloadEndpoint:
     @pytest.mark.asyncio
     async def test_create_basic(self, client):
-        resp = await client.post("/payload", json={
-            "list_1": ["hello", "world"],
-            "list_2": ["foo", "bar"],
-        })
+        resp = await client.post(
+            "/payload",
+            json={
+                "list_1": ["hello", "world"],
+                "list_2": ["foo", "bar"],
+            },
+        )
         assert resp.status_code == 201
         data = resp.json()
         assert "id" in data
@@ -20,19 +23,25 @@ class TestCreatePayloadEndpoint:
 
     @pytest.mark.asyncio
     async def test_create_empty_lists(self, client):
-        resp = await client.post("/payload", json={
-            "list_1": [],
-            "list_2": [],
-        })
+        resp = await client.post(
+            "/payload",
+            json={
+                "list_1": [],
+                "list_2": [],
+            },
+        )
         assert resp.status_code == 201
         assert resp.json()["result"] == []
 
     @pytest.mark.asyncio
     async def test_unequal_lengths_rejected(self, client):
-        resp = await client.post("/payload", json={
-            "list_1": ["a", "b"],
-            "list_2": ["c"],
-        })
+        resp = await client.post(
+            "/payload",
+            json={
+                "list_1": ["a", "b"],
+                "list_2": ["c"],
+            },
+        )
         assert resp.status_code == 422
 
     @pytest.mark.asyncio
@@ -64,10 +73,13 @@ class TestCreatePayloadEndpoint:
 class TestReadPayloadEndpoint:
     @pytest.mark.asyncio
     async def test_read_existing(self, client):
-        create_resp = await client.post("/payload", json={
-            "list_1": ["a"],
-            "list_2": ["b"],
-        })
+        create_resp = await client.post(
+            "/payload",
+            json={
+                "list_1": ["a"],
+                "list_2": ["b"],
+            },
+        )
         pid = create_resp.json()["id"]
 
         read_resp = await client.get(f"/payload/{pid}")
