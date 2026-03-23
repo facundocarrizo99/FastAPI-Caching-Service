@@ -7,7 +7,14 @@ services:
       # Persist SQLite database across container restarts
       - db-data:/app/data
     environment:
-      - DATABASE_URL=sqlite+aiosqlite:///data/payload.db
+      - APP_DATABASE_URL=sqlite+aiosqlite:///data/payload.db
+      - APP_LOG_LEVEL=INFO
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
 
 volumes:
   db-data:
